@@ -1,0 +1,148 @@
+
+  diff --git a/changelogs/fragments/delegation_password.yml b/changelogs/fragments/delegation_password.yml
+new file mode 100644
+index 00000000000000..c68191b25df86f
+--- /dev/null
++++ b/changelogs/fragments/delegation_password.yml
+@@ -0,0 +1,2 @@
++bugfixes:
++- Ensure password passed in by -k is used on delegated hosts that do not have ansible_password set
+diff --git a/lib/ansible/executor/task_executor.py b/lib/ansible/executor/task_executor.py
+index 2e64b613439c01..4b3c8265fc26dd 100644
+--- a/lib/ansible/executor/task_executor.py
++++ b/lib/ansible/executor/task_executor.py
+@@ -507,7 +507,8 @@ def _execute(self, variables=None):
+ 
+         if self._task.delegate_to:
+             # use vars from delegated host (which already include task vars) instead of original host
+-            cvars = variables.get('ansible_delegated_vars', {}).get(self._task.delegate_to, {})
++            delegate_vars = variables.get('ansible_delegated_vars', {}).get(self._task.delegate_to, {})
++            cvars = combine_vars(variables, delegate_vars)
+             orig_vars = templar.available_variables
+         else:
+             # just use normal host vars
+diff --git a/test/integration/targets/connection_delegation/action_plugins/delegation_action.py b/test/integration/targets/connection_delegation/action_plugins/delegation_action.py
+new file mode 100644
+index 00000000000000..9d419e75b083d6
+--- /dev/null
++++ b/test/integration/targets/connection_delegation/action_plugins/delegation_action.py
+@@ -0,0 +1,12 @@
++from __future__ import (absolute_import, division, print_function)
++__metaclass__ = type
++
++from ansible.plugins.action import ActionBase
++
++
++class ActionModule(ActionBase):
++
++    def run(self, tmp=None, task_vars=None):
++        return {
++            'remote_password': self._connection.get_option('remote_password'),
++        }
+diff --git a/test/integration/targets/connection_delegation/aliases b/test/integration/targets/connection_delegation/aliases
+new file mode 100644
+index 00000000000000..9950a08844a192
+--- /dev/null
++++ b/test/integration/targets/connection_delegation/aliases
+@@ -0,0 +1,4 @@
++shippable/posix/group1
++skip/freebsd  # No sshpass
++skip/osx  # No sshpass
++skip/rhel  # No sshpass
+diff --git a/test/integration/targets/connection_delegation/connection_plugins/delegation_connection.py b/test/integration/targets/connection_delegation/connection_plugins/delegation_connection.py
+new file mode 100644
+index 00000000000000..30f739aef07f2e
+--- /dev/null
++++ b/test/integration/targets/connection_delegation/connection_plugins/delegation_connection.py
+@@ -0,0 +1,42 @@
++from __future__ import (absolute_import, division, print_function)
++__metaclass__ = type
++
++DOCUMENTATION = """
++author: Ansible Core Team
++connection: delegation_connection
++short_description: Test connection for delegated host check
++description:
++- Some further description that you don't care about.
++options:
++  remote_password:
++    description: The remote password
++    type: str
++    vars:
++    - name: ansible_password
++"""
++
++from ansible.plugins.connection import ConnectionBase
++
++
++class Connection(ConnectionBase):
++
++    transport = 'delegation_connection'
++    has_pipelining = True
++
++    def __init__(self, *args, **kwargs):
++        super(Connection, self).__init__(*args, **kwargs)
++
++    def _connect(self):
++        super(Connection, self)._connect()
++
++    def exec_command(self, cmd, in_data=None, sudoable=True):
++        super(Connection, self).exec_command(cmd, in_data, sudoable)
++
++    def put_file(self, in_path, out_path):
++        super(Connection, self).put_file(in_path, out_path)
++
++    def fetch_file(self, in_path, out_path):
++        super(Connection, self).fetch_file(in_path, out_path)
++
++    def close(self):
++        super(Connection, self).close()
+diff --git a/test/integration/targets/connection_delegation/inventory.ini b/test/integration/targets/connection_delegation/inventory.ini
+new file mode 100644
+index 00000000000000..e7f846d3ee9773
+--- /dev/null
++++ b/test/integration/targets/connection_delegation/inventory.ini
+@@ -0,0 +1 @@
++my_host  ansible_host=127.0.0.1 ansible_connection=delegation_connection
+diff --git a/test/integration/targets/connection_delegation/runme.sh b/test/integration/targets/connection_delegation/runme.sh
+new file mode 100755
+index 00000000000000..cf047f1334490d
+--- /dev/null
++++ b/test/integration/targets/connection_delegation/runme.sh
+@@ -0,0 +1,5 @@
++#!/usr/bin/env bash
++
++set -ux
++
++sshpass -p my_password ansible-playbook -i inventory.ini test.yml -k "$@"
+diff --git a/test/integration/targets/connection_delegation/test.yml b/test/integration/targets/connection_delegation/test.yml
+new file mode 100644
+index 00000000000000..678bef518b7bb5
+--- /dev/null
++++ b/test/integration/targets/connection_delegation/test.yml
+@@ -0,0 +1,23 @@
++---
++- hosts: localhost
++  gather_facts: no
++  tasks:
++  - name: test connection receives -k from play_context when delegating
++    delegation_action:
++    delegate_to: my_host
++    register: result
++
++  - assert:
++      that:
++      - result.remote_password == 'my_password'
++
++  - name: ensure vars set for that host take precedence over -k
++    delegation_action:
++    delegate_to: my_host
++    vars:
++      ansible_password: other_password
++    register: result
++
++  - assert:
++      that:
++      - result.remote_password == 'other_password'
+
+  
