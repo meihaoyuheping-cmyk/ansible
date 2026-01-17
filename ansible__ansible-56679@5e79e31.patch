@@ -1,0 +1,62 @@
+
+  diff --git a/changelogs/fragments/hostname_use.yml b/changelogs/fragments/hostname_use.yml
+new file mode 100644
+index 00000000000000..bcf4e83625513b
+--- /dev/null
++++ b/changelogs/fragments/hostname_use.yml
+@@ -0,0 +1,2 @@
++minor_changes:
++    - added ``use`` option to ``hostname`` module to allow user to override autodetection.
+diff --git a/lib/ansible/modules/system/hostname.py b/lib/ansible/modules/system/hostname.py
+index 9a92bfd73020ca..5db14f0b61f1f8 100644
+--- a/lib/ansible/modules/system/hostname.py
++++ b/lib/ansible/modules/system/hostname.py
+@@ -29,6 +29,12 @@
+         description:
+             - Name of the host
+         required: true
++    use:
++        description:
++            - Which strategy to use to update the hostname.
++            - If not set we try to autodetect, but this can be problematic, specially with containers as they can present misleading information.
++        choices: ['generic', 'debian','sles', 'redhat', 'alpine', 'systemd', 'openrc', 'openbsd', 'solaris', 'freebsd']
++        version_added: '2.9'
+ '''
+ 
+ EXAMPLES = '''
+@@ -50,6 +56,9 @@
+ from ansible.module_utils.facts.system.service_mgr import ServiceMgrFactCollector
+ from ansible.module_utils._text import to_native
+ 
++STRATS = {'generic': 'Generic', 'debian': 'Debian', 'sles': 'SLES', 'redhat': 'RedHat', 'alpine': 'Alpine',
++          'systemd': 'Systemd', 'openrc': 'OpenRC', 'openbsd': 'OpenBSD', 'solaris': 'Solaris', 'freebsd': 'FreeBSD'}
++
+ 
+ class UnimplementedStrategy(object):
+     def __init__(self, module):
+@@ -107,7 +116,12 @@ def __new__(cls, *args, **kwargs):
+     def __init__(self, module):
+         self.module = module
+         self.name = module.params['name']
+-        if self.platform == 'Linux' and ServiceMgrFactCollector.is_systemd_managed(module):
++        self.use = module.params['use']
++
++        if self.use is not None:
++            strat = globals()['%sStrategy' % STRATS[self.use]]
++            self.strategy = strat(module)
++        elif self.platform == 'Linux' and ServiceMgrFactCollector.is_systemd_managed(module):
+             self.strategy = SystemdStrategy(module)
+         else:
+             self.strategy = self.strategy_class(module)
+@@ -724,7 +738,8 @@ class NeonHostname(Hostname):
+ def main():
+     module = AnsibleModule(
+         argument_spec=dict(
+-            name=dict(required=True)
++            name=dict(type='str', required=True),
++            use=dict(type='str', choices=['generic', 'debian', 'sles', 'redhat', 'alpine', 'systemd', 'openrc', 'openbsd', 'solaris', 'freebsd'])
+         ),
+         supports_check_mode=True,
+     )
+
+  
