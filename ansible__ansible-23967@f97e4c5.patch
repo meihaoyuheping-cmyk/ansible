@@ -1,0 +1,16 @@
+
+  diff --git a/lib/ansible/modules/cloud/amazon/ec2_vpc_dhcp_options_facts.py b/lib/ansible/modules/cloud/amazon/ec2_vpc_dhcp_options_facts.py
+index 143c6f45076d58..3b79c2e933d59a 100644
+--- a/lib/ansible/modules/cloud/amazon/ec2_vpc_dhcp_options_facts.py
++++ b/lib/ansible/modules/cloud/amazon/ec2_vpc_dhcp_options_facts.py
+@@ -98,6 +98,8 @@
+ 
+ 
+ def get_dhcp_options_info(dhcp_option):
++    if 'Tags' not in dhcp_option:
++        dhcp_option['Tags'] = [{'Value': '', 'Key': 'Name'}]
+     dhcp_option_info = {'DhcpOptionsId': dhcp_option['DhcpOptionsId'],
+                         'DhcpConfigurations': dhcp_option['DhcpConfigurations'],
+                         'Tags': boto3_tag_list_to_ansible_dict(dhcp_option['Tags'])}
+
+  
