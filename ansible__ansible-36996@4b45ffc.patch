@@ -1,0 +1,61 @@
+
+  diff --git a/lib/ansible/modules/cloud/misc/terraform.py b/lib/ansible/modules/cloud/misc/terraform.py
+index dd0fcdd33e2815..5a03ae3fece312 100644
+--- a/lib/ansible/modules/cloud/misc/terraform.py
++++ b/lib/ansible/modules/cloud/misc/terraform.py
+@@ -79,8 +79,9 @@
+       - To avoid duplicating infra, if a state file can't be found this will
+         force a `terraform init`. Generally, this should be turned off unless
+         you intend to provision an entirely new Terraform deployment.
+-    required: false
+     default: false
++    required: false
++    type: bool
+ notes:
+    - To just run a `terraform plan`, use check mode.
+ requirements: [ "terraform" ]
+@@ -155,6 +156,13 @@ def _state_args(state_file):
+     return []
+ 
+ 
++def init_plugins(bin_path, project_path):
++    command = [bin_path, 'init']
++    rc, out, err = module.run_command(command, cwd=project_path)
++    if rc != 0:
++        module.fail_json(msg="Failed to initialize Terraform modules:\r\n{0}".format(err))
++
++
+ def build_plan(bin_path, project_path, variables_args, state_file, plan_path=None):
+     if plan_path is None:
+         f, plan_path = tempfile.mkstemp(suffix='.tfplan')
+@@ -191,6 +199,7 @@ def main():
+             targets=dict(type='list', default=[]),
+             lock=dict(type='bool', default=True),
+             lock_timeout=dict(type='int',),
++            force_init=dict(type='bool', default=False)
+         ),
+         required_if=[('state', 'planned', ['plan_file'])],
+         supports_check_mode=True,
+@@ -209,6 +218,8 @@ def main():
+     else:
+         command = [module.get_bin_path('terraform')]
+ 
++    init_plugins(command[0], project_path)
++
+     variables_args = []
+     for k, v in variables.items():
+         variables_args.extend([
+diff --git a/test/sanity/validate-modules/ignore.txt b/test/sanity/validate-modules/ignore.txt
+index 09116cbc2e0c2f..cfeef89ece67d5 100644
+--- a/test/sanity/validate-modules/ignore.txt
++++ b/test/sanity/validate-modules/ignore.txt
+@@ -573,7 +573,6 @@ lib/ansible/modules/cloud/misc/rhevm.py E324
+ lib/ansible/modules/cloud/misc/rhevm.py E325
+ lib/ansible/modules/cloud/misc/serverless.py E324
+ lib/ansible/modules/cloud/misc/serverless.py E325
+-lib/ansible/modules/cloud/misc/terraform.py E323
+ lib/ansible/modules/cloud/misc/terraform.py E324
+ lib/ansible/modules/cloud/misc/terraform.py E325
+ lib/ansible/modules/cloud/misc/virt.py E322
+
+  
